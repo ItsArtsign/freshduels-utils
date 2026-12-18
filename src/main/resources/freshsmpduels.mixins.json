@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "net.freshsmp.duels.mixin",
+  "compatibilityLevel": "${java}",
+  "client": [
+    "EntityMixin",
+    "MinecraftMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

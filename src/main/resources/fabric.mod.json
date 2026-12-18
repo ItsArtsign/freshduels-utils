@@ -1,0 +1,26 @@
+{
+  "schemaVersion": 1,
+  "id": "${id}",
+  "version": "${version}",
+  "name": "${name}",
+  "description": "Stops you from attacking FreshSMP Duels team members while team protection is on.",
+  "authors": [],
+  "license": "GPL-3.0-only",
+  "contact": {
+    "sources": "https://github.com/ItsArtsign/freshduels-utils"
+  },
+  "environment": "client",
+  "entrypoints": {
+    "client": [
+      "net.freshsmp.duels.DuelsClient"
+    ]
+  },
+  "mixins": [
+    "freshsmpduels.mixins.json"
+  ],
+  "depends": {
+    "fabricloader": ">=${loader}",
+    "fabric-api": "*",
+    "minecraft": "${minecraft}"
+  }
+}
