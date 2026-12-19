@@ -51,6 +51,9 @@ dependencies {
         "fabric-api-base",
         "fabric-events-interaction-v0",
         "fabric-lifecycle-events-v1",
+        "fabric-rendering-v1",
+        "fabric-command-api-v2",
+        "fabric-message-api-v1",
         "fabric-networking-api-v1",
         if (sc.current.parsed >= "26.1") "fabric-key-mapping-api-v1" else "fabric-key-binding-api-v1",
     )

@@ -13,6 +13,9 @@ public final class Config {
 
     public boolean protection = true;
     public boolean glow = true;
+    public boolean notifyPing = true;
+    public boolean notifyJoin = true;
+    public boolean notifyLeave = true;
 
     public static Config load() {
         try {

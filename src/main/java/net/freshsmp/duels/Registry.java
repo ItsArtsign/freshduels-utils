@@ -1,6 +1,7 @@
 package net.freshsmp.duels;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -19,17 +20,21 @@ import net.minecraft.client.User;
 public final class Registry {
     // Override with -Dfreshsmpduels.api=https://... in the launcher's JVM arguments.
     private static final String API_URL = System.getProperty("freshsmpduels.api", "https://duels.artsign.dev");
+    public static final URI WS_URI = URI.create(API_URL.replaceFirst("^http", "ws") + "/ws");
 
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private static final Gson GSON = new Gson();
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    /** @param rank "" if none; @param color RGB glow color from the rank */
+    public record Member(String name, String rank, int color) {}
+
     /**
-     * @param team member UUID to rank ("" if none)
+     * @param token opens the live connection (see {@link Live})
      * @param ffaWorld dimension ID, or null for every dimension
      * @param ffaHost server hostname, or null for every server
      */
-    public record Result(String name, Map<UUID, String> team, String ffaWorld, String ffaHost) {}
+    public record Result(String name, String token, Map<UUID, Member> team, String ffaWorld, String ffaHost) {}
 
     /** Thrown with a message that is safe to show the player. */
     public static final class AuthException extends Exception {
@@ -82,7 +87,10 @@ public final class Registry {
         try {
             json = GSON.fromJson(response.body(), JsonObject.class);
         } catch (Exception e) {
-            throw new AuthException("The FreshSMP Duels server sent an invalid response.");
+            // A proxy error page (e.g. 502 while the server restarts) isn't JSON.
+            throw new AuthException(response.statusCode() >= 500
+                ? "Couldn't reach the FreshSMP Duels server."
+                : "The FreshSMP Duels server sent an invalid response.");
         }
         if (response.statusCode() != 200) {
             throw new AuthException(json != null && json.has("message")
@@ -91,19 +99,26 @@ public final class Registry {
         }
 
         try {
-            Map<UUID, String> team = new HashMap<>();
-            for (var element : json.getAsJsonArray("team")) {
-                JsonObject member = element.getAsJsonObject();
-                team.put(UUID.fromString(member.get("uuid").getAsString()),
-                    member.has("rank") && !member.get("rank").isJsonNull() ? member.get("rank").getAsString() : "");
-            }
-            return new Result(json.get("name").getAsString(), Map.copyOf(team), optString(json, "ffaWorld"), optString(json, "ffaHost"));
+            return new Result(json.get("name").getAsString(), json.get("token").getAsString(),
+                parseTeam(json.getAsJsonArray("team")), optString(json, "ffaWorld"), optString(json, "ffaHost"));
         } catch (Exception e) {
             throw new AuthException("The FreshSMP Duels server sent an invalid response.");
         }
     }
 
-    private static String optString(JsonObject json, String key) {
+    /** Throws on malformed input. */
+    public static Map<UUID, Member> parseTeam(JsonArray array) {
+        Map<UUID, Member> team = new HashMap<>();
+        for (var element : array) {
+            JsonObject m = element.getAsJsonObject();
+            String rank = optString(m, "rank");
+            team.put(UUID.fromString(m.get("uuid").getAsString()), new Member(
+                m.get("name").getAsString(), rank == null ? "" : rank, m.has("color") ? m.get("color").getAsInt() : DuelsClient.DEFAULT_COLOR));
+        }
+        return Map.copyOf(team);
+    }
+
+    static String optString(JsonObject json, String key) {
         return json.has(key) && !json.get(key).isJsonNull() ? json.get(key).getAsString() : null;
     }
 }

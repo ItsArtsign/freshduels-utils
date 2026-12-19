@@ -13,6 +13,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 abstract class MinecraftMixin {
     @Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
     private void freshsmpduels$glowTeammates(Entity entity, CallbackInfoReturnable<Boolean> cir) {
-        if (DuelsClient.glowsGreen(entity)) cir.setReturnValue(true);
+        if (DuelsClient.glowColor(entity) != -1) cir.setReturnValue(true);
     }
 }

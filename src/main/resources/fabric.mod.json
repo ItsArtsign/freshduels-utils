@@ -3,7 +3,7 @@
   "id": "${id}",
   "version": "${version}",
   "name": "${name}",
-  "description": "Stops you from attacking FreshSMP Duels team members while team protection is on.",
+  "description": "Team tools for FreshSMP Duels: team protection, rank glow, pings, team chat and notifications.",
   "authors": [],
   "license": "GPL-3.0-only",
   "contact": {
