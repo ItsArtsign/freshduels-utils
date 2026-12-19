@@ -16,6 +16,11 @@ public final class Config {
     public boolean notifyPing = true;
     public boolean notifyJoin = true;
     public boolean notifyLeave = true;
+    public boolean notifyDeath = true;
+    public boolean notifyExtract = true;
+    public boolean notifyUpdates = true;
+    /** Lets the registry post your logins and extractions to the team's Discord log. Teammates still get them in game. */
+    public boolean shareActivity = true;
 
     public static Config load() {
         try {

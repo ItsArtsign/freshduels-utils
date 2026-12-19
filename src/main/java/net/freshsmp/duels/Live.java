@@ -105,6 +105,30 @@ public final class Live implements WebSocket.Listener {
         send(m);
     }
 
+    public static void death(String dim, net.minecraft.world.phys.Vec3 pos) {
+        JsonObject m = new JsonObject();
+        m.addProperty("t", "death");
+        m.addProperty("dim", dim);
+        m.addProperty("x", pos.x);
+        m.addProperty("y", pos.y);
+        m.addProperty("z", pos.z);
+        send(m);
+    }
+
+    /** @param state start, cancel or done */
+    public static void extract(String state, String dim, net.minecraft.world.phys.Vec3 pos, int seconds) {
+        JsonObject m = new JsonObject();
+        m.addProperty("t", "extract");
+        m.addProperty("state", state);
+        m.addProperty("dim", dim);
+        m.addProperty("x", pos.x);
+        m.addProperty("y", pos.y);
+        m.addProperty("z", pos.z);
+        m.addProperty("secs", seconds);
+        m.addProperty("log", DuelsClient.config.shareActivity);
+        send(m);
+    }
+
     public static void chat(String text) {
         JsonObject m = new JsonObject();
         m.addProperty("t", "chat");

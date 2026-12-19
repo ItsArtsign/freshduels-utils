@@ -67,6 +67,7 @@ public final class Registry {
         JsonObject body = new JsonObject();
         body.addProperty("username", user.getName());
         body.addProperty("serverId", serverId);
+        body.addProperty("log", DuelsClient.config.shareActivity);
 
         HttpResponse<String> response;
         try {

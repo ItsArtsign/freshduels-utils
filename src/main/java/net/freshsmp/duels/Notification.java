@@ -72,7 +72,7 @@ public final class Notification implements Toast {
         g.fill(0, 0, WIDTH, h, 0xF2141519); // panel
         g.fill(0, 0, WIDTH, 1, 0x26FFFFFF); // top highlight
         g.fill(0, h - 1, WIDTH, h, 0x80000000); // bottom edge
-        g.fill(0, 0, 3, h, 0xFF000000 | color); // side color
+        g.fill(0, 0, 3, h, 0xFF000000 | DuelsClient.rgb(color)); // side color
         g.text(font, title.getVisualOrderText(), TEXT_X, 7, 0xFFFFFFFF);
         for (int i = 0; i < lines.size(); i++) {
             g.text(font, lines.get(i), TEXT_X, 19 + i * 10, 0xFFB4B9C2);

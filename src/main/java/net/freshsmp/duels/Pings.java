@@ -14,7 +14,8 @@ public final class Pings {
     private static final long LIFETIME_MS = 8000;
     private static final long FADE_MS = 2000;
 
-    private record Ping(String name, int color, Vec3 pos, long created) {}
+    /** @param countdownEnd when > 0, the label shows the seconds left until then (extractions) */
+    private record Ping(String name, int color, Vec3 pos, long created, long lifetime, long countdownEnd) {}
 
     // One ping per player; a new one replaces their old one. Client thread only.
     private static final Map<UUID, Ping> active = new LinkedHashMap<>();
@@ -22,8 +23,17 @@ public final class Pings {
     private Pings() {}
 
     public static void add(UUID from, String name, int rgb, Vec3 pos) {
+        add(from, name, rgb, pos, LIFETIME_MS, 0);
+    }
+
+    /** @param color RGB or {@link DuelsClient#RAINBOW} */
+    public static void add(UUID from, String label, int color, Vec3 pos, long lifetimeMs, long countdownEnd) {
         active.remove(from); // re-insert so the newest draws on top
-        active.put(from, new Ping(name, rgb, pos, System.currentTimeMillis()));
+        active.put(from, new Ping(label, color, pos, System.currentTimeMillis(), lifetimeMs, countdownEnd));
+    }
+
+    public static void remove(UUID from) {
+        active.remove(from);
     }
 
     public static void clear() {
@@ -40,11 +50,11 @@ public final class Pings {
         for (Iterator<Ping> it = active.values().iterator(); it.hasNext(); ) {
             Ping ping = it.next();
             long age = now - ping.created;
-            if (age > LIFETIME_MS) {
+            if (age > ping.lifetime) {
                 it.remove();
                 continue;
             }
-            int alpha = age < LIFETIME_MS - FADE_MS ? 255 : (int) (255 * (LIFETIME_MS - age) / FADE_MS);
+            int alpha = age < ping.lifetime - FADE_MS ? 255 : (int) (255 * (ping.lifetime - age) / FADE_MS);
             if (alpha < 8) continue; // the font renderer treats near-zero alpha as opaque
             int[] xy = project(camera, ping.pos, g.width(), g.height(), focal);
             int distance = (int) Math.round(minecraft.player.position().distanceTo(ping.pos));
@@ -89,10 +99,12 @@ public final class Pings {
         int a = alpha << 24;
         g.fill(x - 4, y - 4 + 1, x + 5, y + 5 + 1, (alpha / 2) << 24); // shadow
         g.fill(x - 4, y - 4, x + 5, y + 5, a | 0x101010);
-        g.fill(x - 3, y - 3, x + 4, y + 4, a | (ping.color & 0xFFFFFF));
+        g.fill(x - 3, y - 3, x + 4, y + 4, a | DuelsClient.rgb(ping.color));
         g.fill(x, y - 1, x + 1, y + 2, a | 0xFFFFFF); // center dot
 
-        Component label = Component.literal(ping.name + " " + distance + "m");
+        String countdown = ping.countdownEnd > 0
+            ? " " + Math.max(0, (ping.countdownEnd - System.currentTimeMillis() + 999) / 1000) + "s" : "";
+        Component label = Component.literal(ping.name + countdown + " " + distance + "m");
         int w = minecraft.font.width(label);
         g.fill(x - w / 2 - 3, y - 19, x + w / 2 + 4, y - 7, (alpha * 3 / 5) << 24);
         g.text(minecraft.font, label.getVisualOrderText(), x - w / 2, y - 17, a | 0xFFFFFF);

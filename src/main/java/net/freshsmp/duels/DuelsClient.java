@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.command.v2.ClientCommandRegistrationCallback;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientSendMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
@@ -21,11 +22,15 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ServerData;
 import net.minecraft.client.multiplayer.resolver.ServerAddress;
+import java.net.URI;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvents;
+import net.minecraft.util.Mth;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.player.Player;
@@ -47,6 +52,9 @@ public class DuelsClient implements ClientModInitializer {
     public static final String MOD_ID = "freshsmpduels";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
     public static final int DEFAULT_COLOR = 0x55FF55;
+    /** Rank "color" from the registry that means a cycling rainbow; outside the RGB range on purpose. */
+    public static final int RAINBOW = 0x1000000;
+    private static final int DEATH_COLOR = 0xF26D6D;
     private static final int ACCENT = 0xFC9C46;
     private static final double PING_RANGE = 160;
 
@@ -67,6 +75,9 @@ public class DuelsClient implements ClientModInitializer {
     private static String serverKey;
     private static boolean teamChat;
     private static long lastPing;
+    private static boolean wasDead;
+    private static String lastDimension;
+    private static boolean updateShown;
 
     @Override
     public void onInitializeClient() {
@@ -91,12 +102,27 @@ public class DuelsClient implements ClientModInitializer {
                 /*if (client.screen == null) openScreen(new ConfigScreen(null));*/
             }
             while (ping.consumeClick()) ping(client);
+
+            Extraction.tick();
+            if (client.player != null) {
+                boolean dead = client.player.isDeadOrDying();
+                if (dead && !wasDead) onDeath(client);
+                wasDead = dead;
+                String dimension = currentDimension();
+                if (lastDimension != null && !lastDimension.equals(dimension)) Extraction.interrupted();
+                lastDimension = dimension;
+            }
         });
+        ClientReceiveMessageEvents.GAME.register(Extraction::onMessage);
+        Updates.check();
 
         //? if >=26.4 {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "pings"), g -> Pings.render(new Gfx(g)));
-        //?} else
-        /*HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "pings"), (g, delta) -> Pings.render(new Gfx(g)));*/
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "extraction"), g -> Extraction.render(new Gfx(g)));
+        //?} else {
+        /*HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "pings"), (g, delta) -> Pings.render(new Gfx(g)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "extraction"), (g, delta) -> Extraction.render(new Gfx(g)));
+        *///?}
 
         // /tc toggles team chat mode; /tc <message> sends one message to the team.
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> dispatcher.register(literal("tc")
@@ -130,6 +156,9 @@ public class DuelsClient implements ClientModInitializer {
             authenticate();
         });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> client.execute(() -> {
+            Extraction.interrupted(); // before presence(null), so teammates still get it
+            wasDead = false;
+            lastDimension = null;
             onFfaServer = false;
             serverKey = null;
             teamChat = false;
@@ -157,7 +186,20 @@ public class DuelsClient implements ClientModInitializer {
 
     /** RGB glow color for a teammate, or -1 for no glow. */
     public static int glowColor(Entity entity) {
-        return config.glow && isTeammate(entity) ? team.get(entity.getUUID()).color() : -1;
+        if (!config.glow || !isTeammate(entity)) return -1;
+        int color = team.get(entity.getUUID()).color();
+        // Offset each player's hue so a group of rainbow teammates doesn't pulse in sync.
+        return color == RAINBOW ? rainbow(entity.getId() * 377L) : color & 0xFFFFFF;
+    }
+
+    /** Resolves a rank color (RGB or {@link #RAINBOW}) to RGB for this frame. */
+    public static int rgb(int color) {
+        return color == RAINBOW ? rainbow(0) : color & 0xFFFFFF;
+    }
+
+    private static int rainbow(long offsetMs) {
+        float hue = Math.floorMod(System.currentTimeMillis() + offsetMs, 4000L) / 4000f;
+        return Mth.hsvToRgb(hue, 0.7f, 1f) & 0xFFFFFF;
     }
 
     public static Component status() {
@@ -178,7 +220,7 @@ public class DuelsClient implements ClientModInitializer {
         /*return KeyBindingHelper.registerKeyBinding(key);*/
     }
 
-    private static String currentDimension() {
+    static String currentDimension() {
         Minecraft minecraft = Minecraft.getInstance();
         return minecraft.level == null ? null : minecraft.level.dimension().identifier().toString();
     }
@@ -198,6 +240,16 @@ public class DuelsClient implements ClientModInitializer {
         Pings.add(client.player.getUUID(), client.player.getName().getString(), me == null ? DEFAULT_COLOR : me.color(), pos);
         client.player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 0.6f, 1.6f);
         if (serverKey != null) Live.ping(currentDimension(), pos.x, pos.y, pos.z);
+    }
+
+    private static void onDeath(Minecraft client) {
+        Extraction.finish("cancel");
+        if (serverKey != null) Live.death(currentDimension(), client.player.position());
+    }
+
+    /** Client thread: our extraction started or ended; share it with teammates on this server. */
+    static void extraction(String state, String dim, Vec3 pos, int seconds) {
+        if (serverKey != null && dim != null) Live.extract(state, dim, pos, seconds);
     }
 
     private static void sendTeamChat(String message) {
@@ -248,6 +300,42 @@ public class DuelsClient implements ClientModInitializer {
                         Notification.show(0x9096A2, "Teammate left", m.get("name").getAsString() + " left your server.");
                     }
                 }
+                case "death" -> {
+                    String name = m.get("name").getAsString();
+                    Vec3 pos = new Vec3(m.get("x").getAsDouble(), m.get("y").getAsDouble(), m.get("z").getAsDouble());
+                    boolean here = m.get("dim").getAsString().equals(currentDimension());
+                    if (here) Pings.add(UUID.fromString(m.get("uuid").getAsString()), name + " died", DEATH_COLOR, pos, 10_000, 0);
+                    Minecraft minecraft = Minecraft.getInstance();
+                    if (config.notifyDeath && minecraft.player != null) {
+                        Notification.show(DEATH_COLOR, name + " died", here
+                            ? Math.round(minecraft.player.position().distanceTo(pos)) + " blocks away"
+                            : "In another dimension");
+                    }
+                }
+                case "extract" -> {
+                    UUID uuid = UUID.fromString(m.get("uuid").getAsString());
+                    String name = m.get("name").getAsString();
+                    int color = m.get("color").getAsInt();
+                    Vec3 pos = new Vec3(m.get("x").getAsDouble(), m.get("y").getAsDouble(), m.get("z").getAsDouble());
+                    boolean here = m.get("dim").getAsString().equals(currentDimension());
+                    switch (m.get("state").getAsString()) {
+                        case "start" -> {
+                            long secs = m.get("secs").getAsLong();
+                            // Stays up for the whole countdown, marking where they're standing.
+                            if (here) Pings.add(uuid, name + " extracting", color, pos, secs * 1000 + 2000, System.currentTimeMillis() + secs * 1000);
+                            if (config.notifyExtract) Notification.show(color, name + " is extracting", secs + "s countdown. Cover them!");
+                        }
+                        case "cancel" -> {
+                            Pings.remove(uuid);
+                            if (config.notifyExtract) Notification.show(0x9096A2, "Extraction cancelled", name + " stopped extracting.");
+                        }
+                        case "done" -> {
+                            Pings.remove(uuid);
+                            if (config.notifyExtract) Notification.show(0x5BD69A, "Extracted", name + " extracted successfully.");
+                        }
+                        default -> {}
+                    }
+                }
                 case "here" -> {
                     var here = m.getAsJsonArray("team");
                     if (config.notifyJoin && !here.isEmpty()) {
@@ -261,7 +349,7 @@ public class DuelsClient implements ClientModInitializer {
                     MutableComponent line = Component.literal("[Team] ").withStyle(ChatFormatting.GOLD);
                     if (rank != null) {
                         line.append(Component.literal("[" + rank + "] ")
-                            .withStyle(s -> s.withColor(TextColor.fromRgb(m.get("color").getAsInt()))));
+                            .withStyle(s -> s.withColor(TextColor.fromRgb(rgb(m.get("color").getAsInt())))));
                     }
                     line.append(Component.literal(m.get("name").getAsString()).withStyle(ChatFormatting.WHITE))
                         .append(Component.literal(": " + m.get("msg").getAsString()).withStyle(ChatFormatting.GRAY));
@@ -299,6 +387,7 @@ public class DuelsClient implements ClientModInitializer {
                 status = Component.literal("Licensed as " + result.name()).withStyle(ChatFormatting.GREEN);
                 chat(Component.literal("Licensed as " + result.name() + ". Team protection is "
                     + (config.protection ? "ON" : "OFF") + ".").withStyle(ChatFormatting.GREEN));
+                Minecraft.getInstance().execute(DuelsClient::announceUpdate);
             } catch (Registry.AuthException e) {
                 team = Map.of();
                 status = Component.literal(e.getMessage()).withStyle(ChatFormatting.RED);
@@ -319,6 +408,25 @@ public class DuelsClient implements ClientModInitializer {
             LOGGER.warn("Couldn't resolve {}", ffaHost, e);
         }
         return false;
+    }
+
+    /** Once per launch: tells the player a newer version exists, with a link. Never downloads anything. */
+    private static void announceUpdate() {
+        String latest = Updates.latest();
+        if (latest == null || updateShown || !config.notifyUpdates) return;
+        updateShown = true;
+        chat(Component.literal("Version " + latest + " is out (you have " + Updates.CURRENT + "). ").withStyle(ChatFormatting.YELLOW)
+            .append(downloadLink()));
+        Notification.show(ACCENT, "Update available", "FreshSMP Duels " + latest + " is out. Open the config (=) to download it.");
+    }
+
+    /** "[Download]" that opens the GitHub release page in the browser (vanilla asks to confirm first). */
+    public static MutableComponent downloadLink() {
+        return Component.literal("[Download]").withStyle(s -> s
+            .withColor(ChatFormatting.AQUA)
+            .withUnderlined(true)
+            .withClickEvent(new ClickEvent.OpenUrl(URI.create(Updates.url())))
+            .withHoverEvent(new HoverEvent.ShowText(Component.literal("Opens the release page in your browser"))));
     }
 
     private static void chat(Component message) {
