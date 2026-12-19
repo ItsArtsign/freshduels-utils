@@ -13,6 +13,9 @@
   "entrypoints": {
     "client": [
       "net.freshsmp.duels.DuelsClient"
+    ],
+    "modmenu": [
+      "net.freshsmp.duels.ModMenuIntegration"
     ]
   },
   "mixins": [
@@ -22,5 +25,8 @@
     "fabricloader": ">=${loader}",
     "fabric-api": "*",
     "minecraft": "${minecraft}"
+  },
+  "suggests": {
+    "modmenu": "*"
   }
 }

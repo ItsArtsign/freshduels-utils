@@ -119,9 +119,11 @@ public class DuelsClient implements ClientModInitializer {
         //? if >=26.4 {
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "pings"), g -> Pings.render(new Gfx(g)));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "extraction"), g -> Extraction.render(new Gfx(g)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "alerts"), g -> Notification.render(new Gfx(g)));
         //?} else {
         /*HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "pings"), (g, delta) -> Pings.render(new Gfx(g)));
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "extraction"), (g, delta) -> Extraction.render(new Gfx(g)));
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath(MOD_ID, "alerts"), (g, delta) -> Notification.render(new Gfx(g)));
         *///?}
 
         // /tc toggles team chat mode; /tc <message> sends one message to the team.
@@ -163,6 +165,7 @@ public class DuelsClient implements ClientModInitializer {
             serverKey = null;
             teamChat = false;
             Pings.clear();
+            Extraction.clear();
             Live.presence(null);
         }));
 
@@ -296,6 +299,7 @@ public class DuelsClient implements ClientModInitializer {
                     }
                 }
                 case "leave" -> {
+                    Extraction.teammateStopped(UUID.fromString(m.get("uuid").getAsString()));
                     if (config.notifyLeave) {
                         Notification.show(0x9096A2, "Teammate left", m.get("name").getAsString() + " left your server.");
                     }
@@ -320,17 +324,19 @@ public class DuelsClient implements ClientModInitializer {
                     boolean here = m.get("dim").getAsString().equals(currentDimension());
                     switch (m.get("state").getAsString()) {
                         case "start" -> {
-                            long secs = m.get("secs").getAsLong();
-                            // Stays up for the whole countdown, marking where they're standing.
-                            if (here) Pings.add(uuid, name + " extracting", color, pos, secs * 1000 + 2000, System.currentTimeMillis() + secs * 1000);
-                            if (config.notifyExtract) Notification.show(color, name + " is extracting", secs + "s countdown. Cover them!");
+                            int secs = m.get("secs").getAsInt();
+                            // HUD countdown for the whole extraction, plus a marker where they're standing.
+                            Extraction.teammateStarted(uuid, name, color, secs);
+                            if (here) Pings.add(uuid, name + " extracting", color, pos, secs * 1000L + 2000, System.currentTimeMillis() + secs * 1000L);
                         }
                         case "cancel" -> {
                             Pings.remove(uuid);
+                            Extraction.teammateStopped(uuid);
                             if (config.notifyExtract) Notification.show(0x9096A2, "Extraction cancelled", name + " stopped extracting.");
                         }
                         case "done" -> {
                             Pings.remove(uuid);
+                            Extraction.teammateStopped(uuid);
                             if (config.notifyExtract) Notification.show(0x5BD69A, "Extracted", name + " extracted successfully.");
                         }
                         default -> {}
@@ -345,14 +351,15 @@ public class DuelsClient implements ClientModInitializer {
                     }
                 }
                 case "chat" -> {
+                    // ⚐ [Team] ▶ RANK Name: message
                     String rank = Registry.optString(m, "rank");
-                    MutableComponent line = Component.literal("[Team] ").withStyle(ChatFormatting.GOLD);
-                    if (rank != null) {
-                        line.append(Component.literal("[" + rank + "] ")
-                            .withStyle(s -> s.withColor(TextColor.fromRgb(rgb(m.get("color").getAsInt())))));
-                    }
-                    line.append(Component.literal(m.get("name").getAsString()).withStyle(ChatFormatting.WHITE))
-                        .append(Component.literal(": " + m.get("msg").getAsString()).withStyle(ChatFormatting.GRAY));
+                    TextColor color = TextColor.fromRgb(rgb(m.get("color").getAsInt()));
+                    MutableComponent line = Component.literal("⚐ ").withStyle(ChatFormatting.YELLOW)
+                        .append(Component.literal("[Team] ▶ ").withStyle(ChatFormatting.GRAY));
+                    if (rank != null) line.append(Component.literal(rank).withStyle(s -> s.withColor(color).withBold(true))).append(" ");
+                    line.append(Component.literal(m.get("name").getAsString()).withStyle(s -> s.withColor(color)))
+                        .append(Component.literal(": ").withStyle(ChatFormatting.GRAY))
+                        .append(Component.literal(m.get("msg").getAsString()).withStyle(ChatFormatting.WHITE));
                     send(line, false);
                 }
                 case "error" -> actionBar(Component.literal(m.get("message").getAsString()).withStyle(ChatFormatting.RED));

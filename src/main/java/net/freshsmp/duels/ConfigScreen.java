@@ -39,6 +39,10 @@ public class ConfigScreen extends Screen {
         l = toggle(left, l, "Teammate Glow", config.glow, v -> config.glow = v);
         l = toggle(left, l, "Discord Log", config.shareActivity, v -> config.shareActivity = v);
         l = toggle(left, l, "Update Alerts", config.notifyUpdates, v -> config.notifyUpdates = v);
+        addRenderableWidget(Button.builder(Component.literal("Move HUD…"), button -> DuelsClient.openScreen(new HudEditor(this)))
+            .bounds(left, l, COLUMN, 20)
+            .build());
+        l += 24;
 
         addRenderableWidget(new StringWidget(right, y, COLUMN, 12, Component.literal("Notifications").withStyle(ChatFormatting.GRAY), font));
         int r = y + 14;

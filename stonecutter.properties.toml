@@ -2,7 +2,7 @@
 mod.id = "freshsmpduels"
 mod.name = "FreshSMP Duels"
 mod.group = "net.freshsmp"
-mod.version = "1.2.0"
+mod.version = "1.3.0"
 
 deps.fabric_loader = "0.20.1"
 loomx.loom_version = "1.20.2"
@@ -14,27 +14,32 @@ mod.mc_compat = "1.21.11"
 mod.mc_releases = ["1.21.11"]
 
 deps.fabric_api = "0.141.7+1.21.11"
+deps.modmenu = "17.1.0-beta.2"
 
 ["26.1.2"]
 mod.mc_compat = "~26.1"
 mod.mc_releases = ["26.1", "26.1.1", "26.1.2"]
 
 deps.fabric_api = "0.155.5+26.1.2"
+deps.modmenu = "18.0.2"
 
 ["26.2"]
 mod.mc_compat = "~26.2"
 mod.mc_releases = ["26.2"]
 
 deps.fabric_api = "0.161.2+26.2"
+deps.modmenu = "20.0.5"
 
 ["26.3"]
 mod.mc_compat = "~26.3"
 mod.mc_releases = ["26.3"]
 
 deps.fabric_api = "0.169.4+26.3"
+deps.modmenu = "21.0.3"
 
 ["26.4.1"]
 mod.mc_compat = "~26.4"
 mod.mc_releases = ["26.4", "26.4.1"]
 
 deps.fabric_api = "0.169.5+26.4.1"
+deps.modmenu = "22.0.0-rc.2"
